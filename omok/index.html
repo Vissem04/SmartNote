@@ -73,8 +73,8 @@
   }
   .player .dot { width: 16px; height: 16px; }
   .player.active { border-color: var(--ink); background: #fafaf8; }
-  .player .name { font-weight: 600; }
-  .player .wins { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .player .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .player .wins { white-space: nowrap; margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .btn {
@@ -92,7 +92,7 @@
   .seg { display: flex; background: #f1f0ec; border-radius: 10px; padding: 3px; gap: 2px; }
   .seg button {
     flex: 1; height: 32px; border: 0; border-radius: 8px; background: transparent;
-    font-size: 13px; color: #5d5d61; transition: background .15s, color .15s;
+    font-size: 13px; color: #5d5d61; white-space: nowrap; transition: background .15s, color .15s;
   }
   .seg button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
   .seg button:disabled { opacity: .4; cursor: default; }
@@ -103,6 +103,24 @@
   .switch.on::after { transform: translateX(16px); }
   .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
 
+  .inp {
+    width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px;
+    font: inherit; font-size: 16px; background: #fff; color: var(--ink);
+  }
+  .inp:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+  .btn.wide { width: 100%; }
+  .join-row { display: grid; grid-template-columns: minmax(0,1fr) 80px; gap: 8px; margin-top: 8px; }
+  .join-row .inp { text-transform: uppercase; letter-spacing: .08em; }
+  .code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .code { font-size: 24px; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+  .code-row .btn { padding: 0 16px; }
+  .net { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .net::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c9c7c1; }
+  .net.on::before { background: #2f9e5b; }
+  .req { display: none; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f6f5f2; font-size: 13px; }
+  .req.show { display: block; }
+  .req .row { display: flex; gap: 8px; margin-top: 8px; }
+  .req .btn { height: 34px; flex: 1; font-size: 13px; }
   .toast {
     position: absolute; left: 50%; top: 20px; transform: translate(-50%, -8px);
     background: rgba(28,28,30,.92); color: #fff; font-size: 13px; padding: 8px 14px; border-radius: 999px;
@@ -181,6 +199,35 @@
           <div class="player" id="pBlack"><span class="dot b"></span><span class="name" id="nBlack">나</span><span class="wins" id="wBlack"></span></div>
           <div class="player" id="pWhite"><span class="dot w"></span><span class="name" id="nWhite">컴퓨터</span><span class="wins" id="wWhite"></span></div>
         </div>
+        <div class="req" id="undoReq">
+          상대가 무르기를 요청했습니다.
+          <div class="row"><button class="btn" id="denyUndo">거절</button><button class="btn primary" id="acceptUndo">수락</button></div>
+        </div>
+      </div>
+
+      <div class="card" id="onlineCard">
+        <h2>온라인 대전</h2>
+        <div id="olOut">
+          <div class="field">
+            <label class="lbl" for="nickInput">내 이름</label>
+            <input id="nickInput" class="inp" maxlength="12" placeholder="이름 (최대 12자)" autocomplete="off">
+          </div>
+          <button class="btn primary wide" id="createBtn">방 만들기</button>
+          <div class="join-row">
+            <input id="codeInput" class="inp" maxlength="8" placeholder="방 코드" autocomplete="off" aria-label="방 코드">
+            <button class="btn" id="joinBtn">참가</button>
+          </div>
+          <div class="hint" id="olHint">방을 만들고 코드를 친구에게 알려 주세요. 친구는 같은 페이지에서 코드를 입력해 참가합니다.</div>
+        </div>
+        <div id="olIn">
+          <div class="code-row">
+            <div><div class="hint" style="margin:0 0 2px">방 코드</div><div class="code" id="codeText"></div></div>
+            <button class="btn" id="copyBtn">복사</button>
+          </div>
+          <div class="net" id="netState">연결 중</div>
+          <div class="hint" id="olState"></div>
+          <button class="btn wide" id="leaveBtn" style="margin-top:12px">방 나가기</button>
+        </div>
       </div>
 
       <div class="actions">
@@ -193,8 +240,9 @@
         <div class="field">
           <label class="lbl">대전 방식</label>
           <div class="seg" data-key="mode">
-            <button data-v="ai">컴퓨터와 대전</button>
-            <button data-v="pvp">2인 대전</button>
+            <button data-v="ai">컴퓨터</button>
+            <button data-v="pvp">한 화면 2인</button>
+            <button data-v="online">온라인</button>
           </div>
         </div>
         <div class="field" id="colorField">
@@ -234,7 +282,7 @@
           <span>금수 위치 표시</span>
           <button class="switch" id="forbSwitch" role="switch" aria-label="금수 위치 표시"></button>
         </div>
-        <div class="hint">대전 방식·내 돌·난이도·판 크기·규칙을 바꾸면 새 게임이 시작됩니다.</div>
+        <div class="hint">대전 방식·내 돌·난이도·판 크기·규칙을 바꾸면 새 게임이 시작됩니다. 온라인 대전에서는 판 크기·규칙을 바꾸면 두 사람 모두 새 게임이 됩니다.</div>
       </div>
     </aside>
   </div>
@@ -284,6 +332,15 @@
       <tr><td>열린 3</td><td>한 수 더 두면 열린 4가 되는 3. 막지 않으면 다음 수에 열린 4가 됩니다.</td></tr>
       <tr><td>4·3</td><td>한 수로 4와 열린 3을 동시에 만드는 공격. 흑도 쓸 수 있는 대표적인 필승 수입니다.</td></tr>
     </table>
+
+    <h4>온라인 대전</h4>
+    <ul>
+      <li>한 사람이 <b>방 만들기</b>를 누르고 방 코드를 친구에게 알려 줍니다. 친구는 같은 페이지에서 코드를 입력하고 <b>참가</b>를 누릅니다.</li>
+      <li>판마다 흑과 백이 번갈아 바뀝니다. 첫 판은 방을 만든 사람이 흑입니다.</li>
+      <li>무르기는 상대가 <b>수락</b>해야 됩니다. 새 게임과 판 크기·규칙 변경은 두 사람 모두에게 적용됩니다.</li>
+      <li>세 번째로 들어온 사람부터는 관전만 할 수 있습니다.</li>
+      <li>친구도 Claude에 로그인한 상태로 이 페이지를 열어야 연결됩니다. 이 페이지는 주인이 친구에게 공유해야 열 수 있습니다.</li>
+    </ul>
 
     <h4>조작</h4>
     <ul>
@@ -586,11 +643,25 @@ function persist() {
   localStorage.setItem('omok-score', JSON.stringify(score));
 }
 
-function newGame() {
+// 수순 목록으로 판을 다시 만든다 (온라인 동기화에도 사용)
+function loadGame(list) {
   clearTimeout(aiTimer);
   if (N !== S.size || !LINES.length) { N = S.size; buildLines(); drawStatic(); }
   board = new Int8Array(N * N);
-  moves = []; turn = BLACK; over = null; winCells = null; thinking = false; hover = -1; forbCache = null;
+  moves = []; turn = BLACK; over = null; winCells = null; thinking = false; forbCache = null;
+  for (const i of list) {
+    if (over || board[i] !== EMPTY) break;
+    board[i] = turn; moves.push(i);
+    const wl = winLine(board, i % N, (i / N) | 0, turn, S.rule);
+    if (wl) { over = { winner: turn }; winCells = wl; }
+    else if (moves.length === N * N) over = { winner: 0 };
+    else turn = opp(turn);
+  }
+}
+function newGame() {
+  if (S.mode === 'online' && NET.room && NET.st) { if (NET.seat) onlineNew(); return; }
+  loadGame([]);
+  hover = -1;
   hideResult();
   render();
   maybeAI();
@@ -598,6 +669,7 @@ function newGame() {
 const isAITurn = () => S.mode === 'ai' && turn !== S.myColor && !over;
 
 function place(i) {
+  if (S.mode === 'online') return onlineMove(i);
   const x = i % N, y = (i / N) | 0;
   board[i] = turn;
   moves.push(i);
@@ -627,6 +699,7 @@ function maybeAI() {
 }
 
 function undo() {
+  if (S.mode === 'online') return requestUndo();
   if (thinking || !moves.length) return;
   const back = () => {
     const i = moves.pop(); board[i] = EMPTY;
@@ -743,7 +816,8 @@ function render() {
     el('circle', { cx: P(i % N), cy: P((i / N) | 0), r: 19.5, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }, layerMarks);
   }
   // 금수 표시
-  const humanBlackTurn = !over && turn === BLACK && !thinking && !(S.mode === 'ai' && S.myColor !== BLACK);
+  const humanBlackTurn = !over && turn === BLACK && !thinking &&
+    (S.mode === 'online' ? myColor() === BLACK : !(S.mode === 'ai' && S.myColor !== BLACK));
   if (S.rule === 'renju' && humanBlackTurn && S.showForb) {
     for (const [i] of forbiddenMap()) {
       const cx = P(i % N), cy = P((i / N) | 0), d = 6;
@@ -751,7 +825,7 @@ function render() {
     }
   }
   // 고스트
-  if (hover >= 0 && board[hover] === EMPTY && !over && !thinking && !isAITurn()) {
+  if (hover >= 0 && board[hover] === EMPTY && !over && !thinking && !isAITurn() && (S.mode !== 'online' || canPlay())) {
     const forb = S.rule === 'renju' && turn === BLACK && forbiddenMap().has(hover);
     if (!forb) stone(layerGhost, hover, turn, { opacity: .45, filter: '' });
   }
@@ -791,6 +865,10 @@ function renderPanel() {
   $('numSwitch').setAttribute('aria-checked', S.showNum);
   $('forbSwitch').classList.toggle('on', S.showForb);
   $('forbSwitch').setAttribute('aria-checked', S.showForb);
+  $('onlineCard').style.display = S.mode === 'online' ? '' : 'none';
+  $('undoBtn').textContent = S.mode === 'online' ? '무르기 요청' : '무르기';
+  $('undoReq').classList.toggle('show', S.mode === 'online' && !!incomingUndo());
+  if (S.mode === 'online') renderOnline();
 }
 
 /* ================= 입력 ================= */
@@ -813,6 +891,12 @@ hit.addEventListener('click', ev => {
   if (over || thinking || isAITurn()) return;
   const i = eventToIndex(ev);
   if (i < 0 || board[i] !== EMPTY) return;
+  if (S.mode === 'online') {
+    if (!NET.room || !NET.st) { toast('먼저 방을 만들거나 참가해 주세요'); return; }
+    if (!NET.seat) { toast('관전 중입니다'); return; }
+    if (!opponent()) { toast('상대가 들어오면 시작할 수 있어요'); return; }
+    if (turn !== myColor()) { toast('상대 차례입니다'); return; }
+  }
   if (S.rule === 'renju' && turn === BLACK) {
     const f = forbidden(board, i % N, (i / N) | 0);
     if (f) { toast(`금수 자리입니다 (${f === '장목' ? '장목' : f[0] + '·' + f[1]})`); return; }
@@ -834,6 +918,7 @@ function showResult() {
   let title;
   if (!w) title = '무승부';
   else if (S.mode === 'ai') title = w === S.myColor ? '승리했습니다' : '패배했습니다';
+  else if (S.mode === 'online' && NET.seat) title = w === myColor() ? '승리했습니다' : '패배했습니다';
   else title = `${w === BLACK ? '흑' : '백'} 승리`;
   $('resTitle').textContent = title;
   $('resDesc').textContent = `${w ? (w === BLACK ? '흑' : '백') + ' 오목 완성 · ' : ''}${moves.length}수`;
@@ -851,6 +936,11 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   const key = seg.dataset.key;
   const v = key === 'myColor' || key === 'level' || key === 'size' ? Number(b.dataset.v) : b.dataset.v;
   if (S[key] === v) return;
+  if (S.mode === 'online' && NET.room && (key === 'size' || key === 'rule')) {
+    if (!NET.seat) { toast('관전 중에는 바꿀 수 없습니다'); return; }
+    S[key] = v; persist(); onlineNew(); toast('두 사람 모두 새 게임을 시작했습니다'); return;
+  }
+  if (key === 'mode' && S.mode === 'online' && NET.room) leaveRoom();
   S[key] = v; persist();
   if (moves.length) toast('새 게임을 시작했습니다');
   newGame();
@@ -865,8 +955,244 @@ $('infoBtn').onclick = () => dlg.showModal();
 $('rulesClose').onclick = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 
+/* ================= 온라인 대전 (room: 같은 페이지를 연 사람끼리) ================= */
+// 게임 상태는 각자의 presence에 통째로 싣는다: {gid, ver, size, rule, moves, score}.
+// (gid, ver)가 더 큰 상태를 모두가 따른다. 판마다(gid) 흑백이 바뀐다.
+const NET = { api: null, room: null, code: null, seat: null, st: null, me: null, peers: [], connected: false, myReq: null, deny: null, unsub: [], seatTimer: 0 };
+const otherSeat = s => s === 'a' ? 'b' : 'a';
+const colorOfSeat = (seat, gid) => ((gid % 2 === 0) === (seat === 'a')) ? BLACK : WHITE;
+const seatOfColor = c => NET.st ? (colorOfSeat('a', NET.st.gid) === c ? 'a' : 'b') : null;
+const myColor = () => NET.seat && NET.st ? colorOfSeat(NET.seat, NET.st.gid) : 0;
+const others = () => NET.peers.filter(p => !p.sameTab && p.presence);
+const seatPeer = s => others().find(p => p.presence.seat === s);
+const opponent = () => NET.seat ? seatPeer(otherSeat(NET.seat)) : null;
+const canPlay = () => !!(NET.room && NET.st && NET.seat && opponent() && !over && turn === myColor());
+const cleanName = v => String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 12);
+const myName = () => cleanName($('nickInput').value) || '나';
+const cmpSt = (a, b) => (a.gid - b.gid) || (a.ver - b.ver);
+
+function validSt(st) {
+  if (!st || typeof st !== 'object') return false;
+  const { gid, ver, size, rule, moves: mv, score: sc } = st;
+  if (!Number.isInteger(gid) || gid < 0 || !Number.isInteger(ver) || ver < 0) return false;
+  if (size !== 15 && size !== 19) return false;
+  if (rule !== 'renju' && rule !== 'free') return false;
+  if (!Array.isArray(mv) || mv.length > size * size) return false;
+  const seen = new Set();
+  for (const i of mv) { if (!Number.isInteger(i) || i < 0 || i >= size * size || seen.has(i)) return false; seen.add(i); }
+  if (!sc || !Number.isInteger(sc.a) || !Number.isInteger(sc.b) || sc.a < 0 || sc.b < 0) return false;
+  return true;
+}
+const cloneSt = st => ({ gid: st.gid, ver: st.ver, size: st.size, rule: st.rule, moves: st.moves.slice(), score: { a: st.score.a, b: st.score.b } });
+
+function publish() {
+  if (!NET.room) return;
+  NET.room.presence({ seat: NET.seat, name: myName(), st: NET.st, undoReq: NET.myReq, undoDeny: NET.deny }).catch(() => {});
+}
+
+function applyState(st) {
+  const wasOver = !!over, prevKey = NET.st ? NET.st.gid + ':' + NET.st.ver : '';
+  NET.st = st;
+  if (NET.myReq && (NET.myReq.gid !== st.gid || NET.myReq.ver !== st.ver)) NET.myReq = null;
+  S.rule = st.rule; S.size = st.size;
+  loadGame(st.moves);
+  hover = -1;
+  if (!over) hideResult();
+  publish();
+  render();
+  if (over && !wasOver && prevKey !== st.gid + ':' + st.ver) setTimeout(showResult, 450);
+}
+
+function onlineMove(i) {
+  const st = cloneSt(NET.st);
+  st.moves.push(i); st.ver++;
+  const b = Int8Array.from(board); b[i] = turn;
+  if (winLine(b, i % N, (i / N) | 0, turn, S.rule)) st.score[NET.seat]++;
+  applyState(st);
+}
+function onlineNew() {
+  const st = { gid: NET.st.gid + 1, ver: 0, size: S.size, rule: S.rule, moves: [], score: { ...NET.st.score } };
+  applyState(st);
+}
+function requestUndo() {
+  if (!NET.room || !NET.st || !NET.seat || !opponent()) return;
+  const mine = moves.some((_, n) => (n % 2 === 0 ? BLACK : WHITE) === myColor());
+  if (!mine) return;
+  NET.myReq = { gid: NET.st.gid, ver: NET.st.ver };
+  publish(); render();
+  toast('상대에게 무르기를 요청했습니다');
+}
+function incomingUndo() {
+  const o = opponent(); if (!o || !NET.st) return null;
+  const q = o.presence.undoReq;
+  return q && q.gid === NET.st.gid && q.ver === NET.st.ver ? q : null;
+}
+function acceptUndo() {
+  if (!incomingUndo()) return;
+  const st = cloneSt(NET.st), rc = opp(myColor());
+  const colorAt = n => n % 2 === 0 ? BLACK : WHITE;
+  if (over && over.winner) st.score[seatOfColor(over.winner)] = Math.max(0, st.score[seatOfColor(over.winner)] - 1);
+  while (st.moves.length && colorAt(st.moves.length - 1) !== rc) st.moves.pop();
+  st.moves.pop();
+  st.ver++;
+  applyState(st);
+}
+function denyUndo() {
+  const q = incomingUndo(); if (!q) return;
+  NET.deny = { gid: q.gid, ver: q.ver };
+  publish(); render();
+}
+
+function onPeersChange(ch) {
+  NET.peers = ch.peers;
+  const me = ch.peers.find(p => p.sameTab);
+  if (me) NET.me = String(me.peer);
+  // 같은 자리를 두 사람이 잡았으면 peer 라벨이 작은 쪽이 갖는다
+  if (NET.seat) {
+    const clash = seatPeer(NET.seat);
+    if (clash && String(clash.peer) < NET.me) {
+      const o = otherSeat(NET.seat);
+      NET.seat = seatPeer(o) ? null : o;
+      publish();
+    }
+  }
+  // 더 앞선 상태를 따른다
+  let best = null, bestPeer = '';
+  for (const p of others()) {
+    const st = p.presence.st;
+    if (!validSt(st)) continue;
+    if (!best || cmpSt(st, best) > 0) { best = st; bestPeer = String(p.peer); }
+  }
+  if (best) {
+    const c = NET.st ? cmpSt(best, NET.st) : 1;
+    if (c > 0 || (c === 0 && bestPeer < NET.me && JSON.stringify(best) !== JSON.stringify(NET.st))) applyState(cloneSt(best));
+  }
+  // 상대가 거절했으면 알림
+  const o = opponent();
+  if (o && NET.myReq) {
+    const d = o.presence.undoDeny;
+    if (d && d.gid === NET.myReq.gid && d.ver === NET.myReq.ver) { NET.myReq = null; publish(); toast('상대가 무르기를 거절했습니다'); }
+  }
+  render();
+}
+
+async function joinRoom(code, create) {
+  if (!NET.api) { toast('온라인 연결을 사용할 수 없습니다'); return; }
+  code = String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+  if (code.length < 4) { toast('방 코드를 확인해 주세요'); return; }
+  if (NET.room) await leaveRoom();
+  let room;
+  try { room = await NET.api.join('omok-' + code); }
+  catch (e) { toast('방에 들어가지 못했습니다. 잠시 후 다시 시도해 주세요'); return; }
+  NET.room = room; NET.code = code; NET.seat = create ? 'a' : null; NET.myReq = null; NET.deny = null; NET.peers = [];
+  NET.st = create ? { gid: 0, ver: 0, size: S.size, rule: S.rule, moves: [], score: { a: 0, b: 0 } } : null;
+  if (S.mode !== 'online') { S.mode = 'online'; persist(); }
+  NET.unsub.push(
+    room.onPeers(onPeersChange, () => {}),
+    room.onConnection(c => { NET.connected = c; render(); }, () => {})
+  );
+  try { location.hash = 'r-' + code; } catch {}
+  if (NET.st) applyState(NET.st); else { loadGame([]); publish(); render(); }
+  // 참가자는 다른 사람들의 상태가 도착할 때까지 잠깐 기다렸다가 자리를 고른다
+  clearTimeout(NET.seatTimer);
+  NET.seatTimer = setTimeout(() => {
+    if (NET.room !== room) return;
+    if (!NET.seat) NET.seat = !seatPeer('a') ? 'a' : !seatPeer('b') ? 'b' : null;
+    if (!NET.st) applyState({ gid: 0, ver: 0, size: S.size, rule: S.rule, moves: [], score: { a: 0, b: 0 } });
+    else { publish(); render(); }
+  }, create ? 0 : 1500);
+}
+async function leaveRoom() {
+  const room = NET.room;
+  NET.unsub.forEach(u => { try { u(); } catch {} });
+  Object.assign(NET, { room: null, code: null, seat: null, st: null, peers: [], unsub: [], myReq: null, deny: null, connected: false });
+  clearTimeout(NET.seatTimer);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  if (room) { try { await room.leave(); } catch {} }
+  loadGame([]); hideResult(); render();
+}
+
+function renderOnline() {
+  const inRoom = !!NET.room;
+  $('olOut').style.display = inRoom ? 'none' : '';
+  $('olIn').style.display = inRoom ? '' : 'none';
+  $('createBtn').disabled = $('joinBtn').disabled = !NET.api;
+  if (!NET.api) $('olHint').textContent = '이 화면에서는 온라인 연결을 쓸 수 없습니다. Claude에 로그인한 상태로 claude.ai에서 이 페이지를 열어 주세요.';
+  if (!inRoom) {
+    $('statusText').textContent = '온라인 대전';
+    $('statusSub').textContent = '방을 만들거나 코드로 참가하세요';
+    $('turnDot').style.visibility = 'hidden';
+    $('nBlack').textContent = '흑'; $('nWhite').textContent = '백';
+    $('wBlack').textContent = $('wWhite').textContent = '';
+    $('undoBtn').disabled = true;
+    $('newBtn').disabled = true;
+    return;
+  }
+  $('codeText').textContent = NET.code.toUpperCase();
+  $('netState').textContent = NET.connected ? '연결됨' : '연결 중';
+  $('netState').classList.toggle('on', NET.connected);
+  const opp_ = opponent();
+  const viewers = others().filter(p => !p.presence.seat).length;
+  const nameOfSeat = seat => {
+    if (seat === NET.seat) return myName() + ' (나)';
+    const p = seatPeer(seat);
+    return p ? (cleanName(p.presence.name) || '상대') : '빈자리';
+  };
+  if (NET.st) {
+    const bs = seatOfColor(BLACK), ws = seatOfColor(WHITE);
+    $('nBlack').textContent = nameOfSeat(bs);
+    $('nWhite').textContent = nameOfSeat(ws);
+    $('wBlack').textContent = `${NET.st.score[bs]}승`;
+    $('wWhite').textContent = `${NET.st.score[ws]}승`;
+  }
+  let state;
+  if (!NET.st) state = '방 정보를 받는 중…';
+  else if (!NET.seat) state = '두 자리가 모두 찼습니다. 관전 중입니다.';
+  else if (!opp_) state = '상대를 기다리는 중입니다. 방 코드를 알려 주세요.';
+  else state = `${cleanName(opp_.presence.name) || '상대'} 님과 대전 중 · 판마다 흑백이 바뀝니다`;
+  if (viewers) state += ` · 관전 ${viewers}명`;
+  $('olState').textContent = state;
+  if (NET.st && NET.seat && !over) {
+    if (!opp_) { $('statusText').textContent = '상대를 기다리는 중'; $('statusSub').textContent = `나는 ${myColor() === BLACK ? '흑' : '백'}`; }
+    else {
+      $('statusText').textContent = turn === myColor() ? '내 차례' : '상대 차례';
+      $('statusSub').textContent = NET.myReq ? '무르기 요청 중…' : `${moves.length + 1}수째 · 나는 ${myColor() === BLACK ? '흑' : '백'} · ${S.rule === 'renju' ? '렌주룰' : '자유룰'}`;
+    }
+  }
+  const mine = moves.some((_, n) => (n % 2 === 0 ? BLACK : WHITE) === myColor());
+  $('undoBtn').disabled = !NET.seat || !opp_ || !mine || !!NET.myReq;
+  $('newBtn').disabled = !NET.seat;
+}
+
+$('createBtn').onclick = () => {
+  const ch = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let c = ''; const r = crypto.getRandomValues(new Uint8Array(6));
+  for (const x of r) c += ch[x % ch.length];
+  joinRoom(c, true);
+};
+$('joinBtn').onclick = () => joinRoom($('codeInput').value, false);
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('codeInput').value, false); });
+$('leaveBtn').onclick = () => leaveRoom();
+$('acceptUndo').onclick = acceptUndo;
+$('denyUndo').onclick = denyUndo;
+$('copyBtn').onclick = () => {
+  const code = (NET.code || '').toUpperCase();
+  try { navigator.clipboard.writeText(code).then(() => toast('방 코드를 복사했습니다'), () => toast(`방 코드: ${code}`)); }
+  catch { toast(`방 코드: ${code}`); }
+};
+$('nickInput').value = (() => { try { return localStorage.getItem('omok-name') || ''; } catch { return ''; } })();
+$('nickInput').addEventListener('input', () => { try { localStorage.setItem('omok-name', myName()); } catch {} publish(); render(); });
+
+(async () => {
+  await Promise.resolve(); // 첫 newGame() 뒤에 실행
+  try { if (window.claude && typeof claude.use === 'function') NET.api = await claude.use('room'); } catch { NET.api = null; }
+  const m = /^#r-([a-z0-9]{4,8})$/.exec(location.hash || '');
+  if (m && NET.api) { S.mode = 'online'; joinRoom(m[1], false); }
+  else render();
+})();
+
 // 테스트용 노출
-window.Omok = { forbidden, isWin, aiMove, evaluate, get N() { return N; }, BLACK, WHITE, get state() { return { board, moves, turn, over, thinking }; }, place, newGame, S };
+window.Omok = { NET, forbidden, isWin, aiMove, evaluate, get N() { return N; }, BLACK, WHITE, get state() { return { board, moves, turn, over, thinking }; }, place, newGame, S };
 
 newGame();
 })();
