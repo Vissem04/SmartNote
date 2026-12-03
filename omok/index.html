@@ -207,11 +207,11 @@
 
       <div class="card" id="onlineCard">
         <h2>온라인 대전</h2>
+        <div class="field">
+          <label class="lbl" for="nickInput">내 이름</label>
+          <input id="nickInput" class="inp" maxlength="12" placeholder="이름 (최대 12자)" autocomplete="off">
+        </div>
         <div id="olOut">
-          <div class="field">
-            <label class="lbl" for="nickInput">내 이름</label>
-            <input id="nickInput" class="inp" maxlength="12" placeholder="이름 (최대 12자)" autocomplete="off">
-          </div>
           <button class="btn primary wide" id="createBtn">방 만들기</button>
           <div class="join-row">
             <input id="codeInput" class="inp" maxlength="8" placeholder="방 코드" autocomplete="off" aria-label="방 코드">
@@ -339,7 +339,8 @@
       <li>판마다 흑과 백이 번갈아 바뀝니다. 첫 판은 방을 만든 사람이 흑입니다.</li>
       <li>무르기는 상대가 <b>수락</b>해야 됩니다. 새 게임과 판 크기·규칙 변경은 두 사람 모두에게 적용됩니다.</li>
       <li>세 번째로 들어온 사람부터는 관전만 할 수 있습니다.</li>
-      <li>친구도 Claude에 로그인한 상태로 이 페이지를 열어야 연결됩니다. 이 페이지는 주인이 친구에게 공유해야 열 수 있습니다.</li>
+      <li>웹 주소로 연 경우: <b>초대 링크 복사</b>를 눌러 친구에게 보내면 됩니다. 계정이 필요 없고 두 브라우저가 직접 연결됩니다.</li>
+      <li>Claude 안에서 연 경우: 친구도 Claude에 로그인한 상태로, 공유받은 이 페이지를 열어야 연결됩니다.</li>
     </ul>
 
     <h4>조작</h4>
@@ -958,7 +959,7 @@ dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 /* ================= 온라인 대전 (room: 같은 페이지를 연 사람끼리) ================= */
 // 게임 상태는 각자의 presence에 통째로 싣는다: {gid, ver, size, rule, moves, score}.
 // (gid, ver)가 더 큰 상태를 모두가 따른다. 판마다(gid) 흑백이 바뀐다.
-const NET = { api: null, room: null, code: null, seat: null, st: null, me: null, peers: [], connected: false, myReq: null, deny: null, unsub: [], seatTimer: 0 };
+const NET = { kind: null, api: null, room: null, code: null, seat: null, st: null, me: null, peers: [], connected: false, myReq: null, deny: null, unsub: [], seatTimer: 0 };
 const otherSeat = s => s === 'a' ? 'b' : 'a';
 const colorOfSeat = (seat, gid) => ((gid % 2 === 0) === (seat === 'a')) ? BLACK : WHITE;
 const seatOfColor = c => NET.st ? (colorOfSeat('a', NET.st.gid) === c ? 'a' : 'b') : null;
@@ -1083,7 +1084,7 @@ async function joinRoom(code, create) {
   if (NET.room) await leaveRoom();
   let room;
   try { room = await NET.api.join('omok-' + code); }
-  catch (e) { toast('방에 들어가지 못했습니다. 잠시 후 다시 시도해 주세요'); return; }
+  catch (e) { toast(NET.kind === 'p2p' ? '연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요' : '방에 들어가지 못했습니다. 잠시 후 다시 시도해 주세요'); return; }
   NET.room = room; NET.code = code; NET.seat = create ? 'a' : null; NET.myReq = null; NET.deny = null; NET.peers = [];
   NET.st = create ? { gid: 0, ver: 0, size: S.size, rule: S.rule, moves: [], score: { a: 0, b: 0 } } : null;
   if (S.mode !== 'online') { S.mode = 'online'; persist(); }
@@ -1117,7 +1118,8 @@ function renderOnline() {
   $('olOut').style.display = inRoom ? 'none' : '';
   $('olIn').style.display = inRoom ? '' : 'none';
   $('createBtn').disabled = $('joinBtn').disabled = !NET.api;
-  if (!NET.api) $('olHint').textContent = '이 화면에서는 온라인 연결을 쓸 수 없습니다. Claude에 로그인한 상태로 claude.ai에서 이 페이지를 열어 주세요.';
+  if (!NET.api) $('olHint').textContent = '이 화면에서는 온라인 연결을 쓸 수 없습니다. Claude에 로그인한 상태로 공유받은 페이지를 열거나, 웹 주소로 열어 주세요.';
+  else if (NET.kind === 'p2p') $('olHint').textContent = '방을 만든 뒤 초대 링크를 친구에게 보내 주세요. 친구는 링크만 열면 바로 참가합니다(계정 필요 없음).';
   if (!inRoom) {
     $('statusText').textContent = '온라인 대전';
     $('statusSub').textContent = '방을 만들거나 코드로 참가하세요';
@@ -1129,6 +1131,7 @@ function renderOnline() {
     return;
   }
   $('codeText').textContent = NET.code.toUpperCase();
+  $('copyBtn').textContent = NET.kind === 'p2p' && /^https?:/.test(location.protocol) ? '초대 링크 복사' : '복사';
   $('netState').textContent = NET.connected ? '연결됨' : '연결 중';
   $('netState').classList.toggle('on', NET.connected);
   const opp_ = opponent();
@@ -1164,6 +1167,109 @@ function renderOnline() {
   $('newBtn').disabled = !NET.seat;
 }
 
+/* ---- P2P 연결 (Claude 밖에서 열었을 때: PeerJS 무료 중계 서버로 브라우저끼리 직접 연결) ----
+   room 기능과 같은 모양(join → presence/onPeers/onConnection/leave)으로 감싼다.
+   방을 처음 연 사람이 호스트가 되어 모두의 presence를 중계한다. 호스트가 나가면 남은 사람이 이어받는다. */
+function loadPeerJS() {
+  return new Promise((res, rej) => {
+    if (window.Peer) return res();
+    const urls = ['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'];
+    let k = 0;
+    const next = () => {
+      if (k >= urls.length) return rej(new Error('peerjs'));
+      const sc = document.createElement('script');
+      sc.src = urls[k++]; sc.async = true;
+      sc.onload = () => window.Peer ? res() : next();
+      sc.onerror = next;
+      document.head.appendChild(sc);
+    };
+    next();
+  });
+}
+function p2pApi() {
+  return {
+    join: name => new Promise((resolve, reject) => {
+      const opts = Object.assign({ debug: 0 }, window.OMOK_PEER || {});
+      const hostId = 'smartnote-' + name;
+      let peer = null, isHost = false, hostConn = null, myId = null, connected = false, closed = false, settled = false, tries = 0;
+      const conns = new Map(), hostList = new Map();
+      let clientList = [], mine = {};
+      const peerH = new Set(), connH = new Set();
+      const ok = () => { if (!settled) { settled = true; resolve(api); } };
+      const fail = e => { if (!settled) { settled = true; closed = true; try { peer && peer.destroy(); } catch {} reject(e); } };
+      const setConn = c => { if (connected !== c) { connected = c; connH.forEach(h => h(c)); } };
+      const snapshot = () => {
+        const me = { peer: myId || 'me', sameTab: true, presence: mine };
+        const rest = isHost
+          ? [...hostList].map(([peer, presence]) => ({ peer, presence }))
+          : clientList.filter(e => e.peer !== myId);
+        return [me, ...rest.map(e => ({ peer: e.peer, sameTab: false, presence: e.presence }))];
+      };
+      const emitPeers = () => { const peers = snapshot(); peerH.forEach(h => h({ peers })); };
+      const hostBroadcast = () => {
+        const all = [{ peer: myId, presence: mine }, ...[...hostList].map(([peer, presence]) => ({ peer, presence }))];
+        for (const c of conns.values()) if (c.open) { try { c.send({ t: 'peers', all }); } catch {} }
+        emitPeers();
+      };
+      const retry = () => {
+        if (closed) return;
+        setConn(false);
+        try { peer && peer.destroy(); } catch {}
+        peer = null; hostConn = null; isHost = false; conns.clear(); hostList.clear(); clientList = []; emitPeers();
+        setTimeout(() => { if (!closed) becomeHost(); }, 600 + Math.random() * 900);
+      };
+      function becomeHost() {
+        peer = new Peer(hostId, opts);
+        peer.on('open', id => { myId = id; isHost = true; tries = 0; setConn(true); hostBroadcast(); ok(); });
+        peer.on('connection', c => {
+          c.on('open', () => { conns.set(c.peer, c); hostBroadcast(); });
+          c.on('data', m => {
+            if (m && m.t === 'p' && m.presence && typeof m.presence === 'object' && JSON.stringify(m.presence).length < 8000) {
+              hostList.set(c.peer, m.presence); hostBroadcast();
+            }
+          });
+          c.on('close', () => { conns.delete(c.peer); hostList.delete(c.peer); hostBroadcast(); });
+        });
+        peer.on('disconnected', () => { if (!closed && peer && !peer.destroyed) { try { peer.reconnect(); } catch {} } });
+        peer.on('error', e => {
+          if (e.type === 'unavailable-id') { try { peer.destroy(); } catch {} becomeClient(); }
+          else if (!settled && ++tries > 3) fail(e);
+          else if (!isHost || !connected) retry();
+        });
+      }
+      function becomeClient() {
+        peer = new Peer(opts);
+        peer.on('open', id => {
+          myId = id;
+          hostConn = peer.connect(hostId, { reliable: true });
+          hostConn.on('open', () => { tries = 0; setConn(true); hostConn.send({ t: 'p', presence: mine }); emitPeers(); ok(); });
+          hostConn.on('data', m => {
+            if (m && m.t === 'peers' && Array.isArray(m.all)) {
+              clientList = m.all.filter(e => e && typeof e.peer === 'string' && e.presence && typeof e.presence === 'object');
+              emitPeers();
+            }
+          });
+          hostConn.on('close', retry);
+        });
+        peer.on('error', e => { if (!settled && ++tries > 3) fail(e); else retry(); });
+      }
+      const api = {
+        presence: async patch => {
+          mine = Object.assign({}, mine, patch);
+          for (const k in patch) if (patch[k] === null) delete mine[k];
+          if (isHost) hostBroadcast();
+          else { if (hostConn && hostConn.open) { try { hostConn.send({ t: 'p', presence: mine }); } catch {} } emitPeers(); }
+        },
+        onPeers: h => { peerH.add(h); setTimeout(() => h({ peers: snapshot() }), 0); return () => peerH.delete(h); },
+        onConnection: h => { connH.add(h); setTimeout(() => h(connected), 0); return () => connH.delete(h); },
+        leave: async () => { closed = true; setConn(false); try { peer && peer.destroy(); } catch {} },
+      };
+      loadPeerJS().then(becomeHost, fail);
+      setTimeout(() => fail(new Error('timeout')), 20000);
+    }),
+  };
+}
+
 $('createBtn').onclick = () => {
   const ch = 'abcdefghjkmnpqrstuvwxyz23456789';
   let c = ''; const r = crypto.getRandomValues(new Uint8Array(6));
@@ -1175,17 +1281,23 @@ $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoo
 $('leaveBtn').onclick = () => leaveRoom();
 $('acceptUndo').onclick = acceptUndo;
 $('denyUndo').onclick = denyUndo;
+function inviteLink() { return location.href.split('#')[0] + '#r-' + NET.code; }
 $('copyBtn').onclick = () => {
   const code = (NET.code || '').toUpperCase();
-  try { navigator.clipboard.writeText(code).then(() => toast('방 코드를 복사했습니다'), () => toast(`방 코드: ${code}`)); }
-  catch { toast(`방 코드: ${code}`); }
+  const link = NET.kind === 'p2p' && /^https?:/.test(location.protocol);
+  const text = link ? inviteLink() : code;
+  const done = () => toast(link ? '초대 링크를 복사했습니다. 친구에게 보내 주세요' : '방 코드를 복사했습니다');
+  try { navigator.clipboard.writeText(text).then(done, () => toast(link ? text : `방 코드: ${code}`)); }
+  catch { toast(link ? text : `방 코드: ${code}`); }
 };
 $('nickInput').value = (() => { try { return localStorage.getItem('omok-name') || ''; } catch { return ''; } })();
 $('nickInput').addEventListener('input', () => { try { localStorage.setItem('omok-name', myName()); } catch {} publish(); render(); });
 
 (async () => {
   await Promise.resolve(); // 첫 newGame() 뒤에 실행
-  try { if (window.claude && typeof claude.use === 'function') NET.api = await claude.use('room'); } catch { NET.api = null; }
+  const inClaude = !!(window.claude && typeof claude.use === 'function');
+  if (inClaude) { try { NET.api = await claude.use('room'); } catch { NET.api = null; } NET.kind = 'claude'; }
+  else { NET.api = p2pApi(); NET.kind = 'p2p'; }
   const m = /^#r-([a-z0-9]{4,8})$/.exec(location.hash || '');
   if (m && NET.api) { S.mode = 'online'; joinRoom(m[1], false); }
   else render();
