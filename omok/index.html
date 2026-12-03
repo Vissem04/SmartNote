@@ -42,7 +42,7 @@
 
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
   @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
-  @media (max-width: 520px) { .app { padding: 14px 10px 24px; } .board-wrap { padding: 4px; } }
+  @media (max-width: 520px) { .app { padding: 14px 10px 24px; } .layout .board-wrap { padding: 4px; } }
 
   .board-wrap {
     position: relative;
@@ -153,7 +153,7 @@
 
   <div class="layout">
     <div class="board-wrap">
-      <svg id="board" viewBox="0 0 640 640" aria-label="오목판"></svg>
+      <svg id="board" viewBox="0 0 800 800" aria-label="오목판"></svg>
       <div class="toast" id="toast"></div>
       <div class="result" id="result">
         <div class="box">
@@ -213,6 +213,13 @@
           </div>
         </div>
         <div class="field">
+          <label class="lbl">판 크기</label>
+          <div class="seg" data-key="size">
+            <button data-v="19">19줄 (바둑판)</button>
+            <button data-v="15">15줄 (렌주 공식)</button>
+          </div>
+        </div>
+        <div class="field">
           <label class="lbl">규칙</label>
           <div class="seg" data-key="rule">
             <button data-v="renju">렌주룰</button>
@@ -227,7 +234,7 @@
           <span>금수 위치 표시</span>
           <button class="switch" id="forbSwitch" role="switch" aria-label="금수 위치 표시"></button>
         </div>
-        <div class="hint">대전 방식·내 돌·난이도·규칙을 바꾸면 새 게임이 시작됩니다.</div>
+        <div class="hint">대전 방식·내 돌·난이도·판 크기·규칙을 바꾸면 새 게임이 시작됩니다.</div>
       </div>
     </aside>
   </div>
@@ -243,9 +250,15 @@
   <div class="dlg-body">
     <h4>기본 규칙</h4>
     <ul>
-      <li>15×15 줄 판의 교차점에 흑과 백이 한 수씩 번갈아 돌을 놓습니다. <b>흑이 먼저</b> 둡니다.</li>
+      <li><span class="boardSize">19×19줄</span> 판의 교차점에 흑과 백이 한 수씩 번갈아 돌을 놓습니다. <b>흑이 먼저</b> 둡니다.</li>
       <li>가로·세로·대각선 중 한 방향으로 같은 색 돌 <b>다섯 개를 연달아</b> 먼저 놓으면 이깁니다.</li>
       <li>놓은 돌은 옮기거나 들어낼 수 없습니다. 판이 가득 차면 무승부입니다.</li>
+    </ul>
+
+    <h4>판 크기</h4>
+    <ul>
+      <li><b>19×19줄</b>(기본값): 바둑판에서 두는 생활 오목 크기입니다. 화점 9개.</li>
+      <li><b>15×15줄</b>: 국제렌주연맹 공식 대회 규격입니다. 판이 좁을수록 선공(흑)의 이점이 줄어듭니다.</li>
     </ul>
 
     <h4>렌주룰 (기본값)</h4>
@@ -284,7 +297,8 @@
 <script>
 (() => {
 'use strict';
-const N = 15, EMPTY = 0, BLACK = 1, WHITE = 2;
+let N = 19;
+const EMPTY = 0, BLACK = 1, WHITE = 2;
 const DIRS = [[1,0],[0,1],[1,1],[1,-1]];
 const opp = c => 3 - c;
 const inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
@@ -394,7 +408,8 @@ const PAT = {
   [BLACK]: PATTERNS.map(([p, s]) => [p.replace(/x/g, '1').replace(/_/g, '0'), s]),
   [WHITE]: PATTERNS.map(([p, s]) => [p.replace(/x/g, '2').replace(/_/g, '0'), s]),
 };
-const LINES = (() => {
+let LINES = [];
+function buildLines() {
   const L = [];
   for (let y = 0; y < N; y++) L.push([...Array(N)].map((_, x) => y * N + x));
   for (let x = 0; x < N; x++) L.push([...Array(N)].map((_, y) => y * N + x));
@@ -406,8 +421,8 @@ const LINES = (() => {
     }
     L.push(a, c);
   }
-  return L;
-})();
+  LINES = L;
+}
 
 function countOcc(str, p) {
   let n = 0, i = str.indexOf(p);
@@ -558,6 +573,7 @@ const S = {
   myColor: saved.myColor || 1,
   level: saved.level || 2,
   rule: saved.rule || 'renju',
+  size: saved.size === 15 ? 15 : 19,
   showNum: !!saved.showNum,
   showForb: saved.showForb !== false,
 };
@@ -572,6 +588,7 @@ function persist() {
 
 function newGame() {
   clearTimeout(aiTimer);
+  if (N !== S.size || !LINES.length) { N = S.size; buildLines(); drawStatic(); }
   board = new Int8Array(N * N);
   moves = []; turn = BLACK; over = null; winCells = null; thinking = false; hover = -1; forbCache = null;
   hideResult();
@@ -651,7 +668,6 @@ const svg = document.getElementById('board');
 const NS = 'http://www.w3.org/2000/svg';
 const CELL = 40, M = 40;
 const P = k => M + k * CELL;
-const COLS = 'ABCDEFGHIJKLMNO';
 const el = (tag, attrs, parent) => {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -665,26 +681,40 @@ defs.innerHTML = `
   <radialGradient id="gB" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#5a5a5c"/><stop offset=".55" stop-color="#1c1c1e"/><stop offset="1" stop-color="#0d0d0e"/></radialGradient>
   <radialGradient id="gW" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f0efec"/><stop offset="1" stop-color="#d9d7d2"/></radialGradient>
   <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-opacity=".28"/></filter>`;
-el('rect', { x: 0, y: 0, width: 640, height: 640, rx: 8, fill: 'var(--board)' }, svg);
-const grid = el('g', { stroke: 'var(--grid)', 'stroke-width': 1, 'stroke-opacity': .85 }, svg);
-for (let k = 0; k < N; k++) {
-  el('line', { x1: P(0), y1: P(k), x2: P(N - 1), y2: P(k) }, grid);
-  el('line', { x1: P(k), y1: P(0), x2: P(k), y2: P(N - 1) }, grid);
-}
-el('rect', { x: P(0), y: P(0), width: CELL * (N - 1), height: CELL * (N - 1), fill: 'none', stroke: 'var(--grid)', 'stroke-width': 1.6 }, svg);
-for (const [x, y] of [[3,3],[11,3],[7,7],[3,11],[11,11]]) el('circle', { cx: P(x), cy: P(y), r: 3.6, fill: 'var(--grid)' }, svg);
-const labels = el('g', { fill: '#7a6646', 'font-size': 12, 'font-family': 'inherit', 'text-anchor': 'middle' }, svg);
-for (let k = 0; k < N; k++) {
-  el('text', { x: P(k), y: 22 }, labels).textContent = COLS[k];
-  el('text', { x: P(k), y: 628 }, labels).textContent = COLS[k];
-  el('text', { x: 18, y: P(k) + 4 }, labels).textContent = N - k;
-  el('text', { x: 622, y: P(k) + 4 }, labels).textContent = N - k;
-}
+const layerStatic = el('g', {}, svg);
 const layerForb = el('g', {}, svg);
 const layerStones = el('g', {}, svg);
 const layerGhost = el('g', { 'pointer-events': 'none' }, svg);
 const layerMarks = el('g', { 'pointer-events': 'none' }, svg);
-const hit = el('rect', { x: 0, y: 0, width: 640, height: 640, fill: 'transparent', class: 'hit' }, svg);
+const hit = el('rect', { x: 0, y: 0, fill: 'transparent', class: 'hit' }, svg);
+
+function drawStatic() {
+  const W = M * 2 + CELL * (N - 1);
+  svg.setAttribute('viewBox', `0 0 ${W} ${W}`);
+  hit.setAttribute('width', W); hit.setAttribute('height', W);
+  layerStatic.replaceChildren();
+  el('rect', { x: 0, y: 0, width: W, height: W, rx: 8, fill: 'var(--board)' }, layerStatic);
+  const grid = el('g', { stroke: 'var(--grid)', 'stroke-width': 1, 'stroke-opacity': .85 }, layerStatic);
+  for (let k = 0; k < N; k++) {
+    el('line', { x1: P(0), y1: P(k), x2: P(N - 1), y2: P(k) }, grid);
+    el('line', { x1: P(k), y1: P(0), x2: P(k), y2: P(N - 1) }, grid);
+  }
+  el('rect', { x: P(0), y: P(0), width: CELL * (N - 1), height: CELL * (N - 1), fill: 'none', stroke: 'var(--grid)', 'stroke-width': 1.6 }, layerStatic);
+  const stars = N === 19 ? [3, 9, 15] : [3, 7, 11];
+  for (const x of stars) for (const y of stars) {
+    if (N === 15 && (x === 7) !== (y === 7)) continue; // 15줄은 화점 5개
+    el('circle', { cx: P(x), cy: P(y), r: 3.6, fill: 'var(--grid)' }, layerStatic);
+  }
+  const cols = N === 19 ? 'ABCDEFGHJKLMNOPQRST' : 'ABCDEFGHIJKLMNO';
+  const labels = el('g', { fill: '#7a6646', 'font-size': 12, 'font-family': 'inherit', 'text-anchor': 'middle' }, layerStatic);
+  for (let k = 0; k < N; k++) {
+    el('text', { x: P(k), y: 22 }, labels).textContent = cols[k];
+    el('text', { x: P(k), y: W - 12 }, labels).textContent = cols[k];
+    el('text', { x: 18, y: P(k) + 4 }, labels).textContent = N - k;
+    el('text', { x: W - 18, y: P(k) + 4 }, labels).textContent = N - k;
+  }
+  document.querySelectorAll('.boardSize').forEach(e => e.textContent = `${N}×${N}줄`);
+}
 
 function stone(parent, i, c, extra = {}) {
   const x = i % N, y = (i / N) | 0;
@@ -819,7 +849,7 @@ $('result').addEventListener('click', e => { if (e.target.id === 'result') hideR
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const key = seg.dataset.key;
-  const v = key === 'myColor' || key === 'level' ? Number(b.dataset.v) : b.dataset.v;
+  const v = key === 'myColor' || key === 'level' || key === 'size' ? Number(b.dataset.v) : b.dataset.v;
   if (S[key] === v) return;
   S[key] = v; persist();
   if (moves.length) toast('새 게임을 시작했습니다');
@@ -836,7 +866,7 @@ $('rulesClose').onclick = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 
 // 테스트용 노출
-window.Omok = { forbidden, isWin, aiMove, evaluate, N, BLACK, WHITE, get state() { return { board, moves, turn, over, thinking }; }, place, newGame, S };
+window.Omok = { forbidden, isWin, aiMove, evaluate, get N() { return N; }, BLACK, WHITE, get state() { return { board, moves, turn, over, thinking }; }, place, newGame, S };
 
 newGame();
 })();
