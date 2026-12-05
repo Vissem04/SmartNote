@@ -10,6 +10,8 @@ import { translateObj } from "./geometry";
 import type { Tool } from "./types";
 import { uid } from "./util";
 import { cancelConversion } from "./handwriting";
+import { useLectures } from "./lecture/store";
+import { LectureWorkspace } from "./components/LectureWorkspace";
 
 const initialTheme = document.documentElement.dataset.theme;
 const TOOL_KEYS: Record<string, Tool> = { p: "pen", h: "highlighter", e: "eraser", v: "select", t: "text", b: "table", a: "ai", c: "convert" };
@@ -17,11 +19,13 @@ const TOOL_KEYS: Record<string, Tool> = { p: "pen", h: "highlighter", e: "eraser
 export default function App() {
   const loaded = useStore((s) => s.loaded);
   const panel = useStore((s) => s.panel);
+  const lectureOpen = useLectures((s) => s.open);
   const sidebarOpen = useStore((s) => s.sidebarOpen);
   const theme = useStore((s) => s.settings.theme);
 
   useEffect(() => {
     useStore.getState().init();
+    useLectures.getState().load();
   }, []);
 
   // 테마
@@ -150,6 +154,7 @@ export default function App() {
       </main>
       {panel === "materials" && <MaterialsPanel />}
       {panel === "settings" && <SettingsPanel />}
+      {lectureOpen && <LectureWorkspace />}
       <Toasts />
     </div>
   );

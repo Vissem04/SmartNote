@@ -149,6 +149,63 @@ app.post("/api/solve", async (req: Request, res: Response) => {
   }
 });
 
+/* ---------------- 범용 생성 (강의 정리·공부자료·예상문제) ---------------- */
+
+interface CompleteBody {
+  system: string;
+  context: string;
+  instruction: string;
+  effort?: "low" | "medium" | "high";
+  maxTokens?: number;
+  materials?: { fileId: string; name: string; kind: "pdf" | "text" | "image" }[];
+}
+
+app.post("/api/complete", async (req: Request, res: Response) => {
+  const b = (req.body ?? {}) as CompleteBody;
+  if (!b.system || !b.instruction) return void res.status(400).json({ error: "요청 내용이 없습니다." });
+
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.flushHeaders();
+  const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  // 강의자료 문서 + 공유 맥락까지를 캐시 → 같은 강의의 여러 단계가 앞부분을 재사용
+  const shared: Anthropic.Beta.BetaContentBlockParam[] = [
+    ...(b.materials ?? []).map((m): Anthropic.Beta.BetaContentBlockParam =>
+      m.kind === "image" ? { type: "image", source: { type: "file", file_id: m.fileId } } : { type: "document", source: { type: "file", file_id: m.fileId }, title: m.name },
+    ),
+    { type: "text", text: b.context || "(맥락 없음)", cache_control: { type: "ephemeral" } },
+  ];
+
+  const abort = new AbortController();
+  res.on("close", () => abort.abort());
+  try {
+    const stream = clientFor(req).beta.messages.stream(
+      {
+        model: MODEL,
+        max_tokens: Math.min(b.maxTokens ?? 32000, 64000),
+        system: b.system,
+        output_config: { effort: b.effort ?? "medium" },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        messages: [{ role: "user", content: [...shared, { type: "text", text: `# 이번 작업\n${b.instruction}` }] }],
+      },
+      { signal: abort.signal },
+    );
+    stream.on("text", (delta) => send("delta", { text: delta }));
+    const final = await stream.finalMessage();
+    if (final.stop_reason === "refusal") send("error", { message: "이 내용은 처리할 수 없습니다." });
+    else send("done", { stopReason: final.stop_reason, cacheRead: final.usage.cache_read_input_tokens ?? 0 });
+  } catch (err) {
+    if (!abort.signal.aborted) {
+      console.error("[complete] failed", err);
+      send("error", { message: errorMessage(err) });
+    }
+  } finally {
+    res.end();
+  }
+});
+
 /* ---------------- 손글씨 → 텍스트 변환 ---------------- */
 
 app.post("/api/transcribe", async (req: Request, res: Response) => {

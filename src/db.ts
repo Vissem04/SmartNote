@@ -36,3 +36,22 @@ export async function savePageObjects(page: Page) {
 export async function deletePageObjects(pageId: string) {
   await del(`objs:${pageId}`, store);
 }
+
+/* ---------------- 강의 녹음 ---------------- */
+import type { Lecture } from "./lecture/types";
+
+export async function loadLectures(): Promise<Lecture[]> {
+  const ids = (await get<string[]>("lectures:index", store)) ?? [];
+  const items = await Promise.all(ids.map((id) => get<Lecture>(`lecture:${id}`, store)));
+  return items.filter((x): x is Lecture => !!x);
+}
+
+export async function saveLecture(l: Lecture, allIds: string[]) {
+  await set(`lecture:${l.id}`, l, store);
+  await set("lectures:index", allIds, store);
+}
+
+export async function removeLecture(id: string, allIds: string[]) {
+  await del(`lecture:${id}`, store);
+  await set("lectures:index", allIds, store);
+}

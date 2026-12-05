@@ -10,7 +10,7 @@ import type { SolveHandlers } from "./api";
 
 const MODEL = "claude-opus-5-5";
 
-async function makeClient(settings: Settings) {
+export async function makeClient(settings: Settings) {
   const key = settings.apiKey.trim();
   if (!key) throw new Error("설정에서 Anthropic API 키를 입력하세요.");
   const { default: AnthropicSDK } = await import("@anthropic-ai/sdk");
@@ -18,7 +18,7 @@ async function makeClient(settings: Settings) {
   return { client: new AnthropicSDK({ apiKey: key, dangerouslyAllowBrowser: true }), SDK: AnthropicSDK };
 }
 
-function errorMessage(SDK: typeof Anthropic | null, err: unknown): string {
+export function errorMessage(SDK: typeof Anthropic | null, err: unknown): string {
   if (SDK) {
     if (err instanceof SDK.AuthenticationError) return "API 키가 올바르지 않습니다. 설정에서 키를 확인하세요.";
     if (err instanceof SDK.PermissionDeniedError) return "이 API 키로는 사용할 권한이 없습니다.";

@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { BookOpen, Check, ChevronDown, Download, FileImage, FileText, ImagePlus, Loader2, Maximize2, Minus, Moon, PanelLeft, Plus, Redo2, Settings, Sun, Undo2 } from "lucide-react";
+import { Mic, BookOpen, Check, ChevronDown, Download, FileImage, FileText, ImagePlus, Loader2, Maximize2, Minus, Moon, PanelLeft, Plus, Redo2, Settings, Sun, Undo2 } from "lucide-react";
 import { useStore, activeNotebook, activePage, PAGE_H } from "../store";
 import { objBBox } from "../geometry";
 import { useView, viewApi } from "../viewport";
 import type { Template } from "../types";
 import { renderPage } from "../render";
 import { modKey } from "../util";
-import { getDownloads, isArtifact, isNative } from "../runtime";
+import { saveFile } from "../fileSave";
+import { useLectures } from "../lecture/store";
 
 const TEMPLATES: { id: Template; label: string }[] = [
   { id: "blank", label: "무지" },
@@ -150,6 +151,11 @@ export function TopBar() {
         />
       </label>
 
+      <button className="btn soft" onClick={() => useLectures.getState().setOpen(true)} title="강의를 녹음해 정리본·공부자료·예상문제 만들기">
+        <Mic size={16} />
+        <span className="hide-sm">강의 녹음</span>
+      </button>
+
       <button className={`btn soft ${matCount ? "accent" : ""}`} onClick={() => st().setPanel("materials")}>
         <BookOpen size={16} />
         <span className="hide-sm">강의자료</span>
@@ -183,39 +189,3 @@ export function TopBar() {
   );
 }
 
-/** 파일 저장: 아티팩트 안에서는 downloads 기능(보는 사람이 확인), 아니면 일반 다운로드 */
-async function saveFile(data: Blob, name: string) {
-  const filename = name.replace(/[\\/:*?"<>|]/g, "_");
-  if (isNative) {
-    // 안드로이드 앱: 임시 파일로 쓴 뒤 공유 시트(내 파일·드라이브 저장, 다른 앱으로 보내기)
-    const [{ Filesystem, Directory }, { Share }] = await Promise.all([import("@capacitor/filesystem"), import("@capacitor/share")]);
-    const base64 = await new Promise<string>((res, rej) => {
-      const r = new FileReader();
-      r.onload = () => res((r.result as string).split(",")[1]);
-      r.onerror = rej;
-      r.readAsDataURL(data);
-    });
-    const { uri } = await Filesystem.writeFile({ path: filename, data: base64, directory: Directory.Cache });
-    await Share.share({ title: filename, files: [uri] }).catch(() => {
-      /* 사용자가 공유 창을 닫음 */
-    });
-    return;
-  }
-  if (isArtifact) {
-    const dl = await getDownloads();
-    if (!dl) throw new Error("이 화면에서는 파일을 저장할 수 없습니다.");
-    try {
-      await dl.save({ filename, data });
-    } catch (e) {
-      if ((e as { code?: string }).code === "declined") return;
-      throw new Error("파일을 저장하지 못했습니다.");
-    }
-    return;
-  }
-  const url = URL.createObjectURL(data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
